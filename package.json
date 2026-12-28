@@ -5,7 +5,8 @@
   "main": "src/main/main.js",
   "scripts": {
     "dev": "electron .",
-    "build": "electron-builder"
+    "build": "electron-builder",
+    "test": "node --test"
   },
   "author": "inSCADA",
   "license": "MIT",

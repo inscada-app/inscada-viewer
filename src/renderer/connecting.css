@@ -58,6 +58,16 @@ h2 {
   color: #666;
 }
 
+.detail {
+  margin-top: 14px;
+  font-size: 12px;
+  color: #8888aa;
+}
+
+.detail[hidden] {
+  display: none;
+}
+
 @keyframes spin {
   to { transform: rotate(360deg); }
 }

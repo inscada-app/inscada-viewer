@@ -4,6 +4,7 @@ const settingsStore = require('./settings-store');
 const windowState = require('./window-state');
 const certTrustStore = require('./cert-trust-store');
 const ConnectionChecker = require('./connection-checker');
+const serverWindows = require('./server-windows');
 const tray = require('./tray');
 const ipcHandlers = require('./ipc-handlers');
 const menu = require('./menu');
@@ -107,6 +108,9 @@ function createMainWindow() {
     mainWindow = null;
   });
 
+  // From here on the window follows the server: app, waiting page, and back
+  serverWindows.track(mainWindow);
+
   return mainWindow;
 }
 
@@ -183,8 +187,6 @@ function createAboutWindow() {
 }
 
 function createNewWindow() {
-  const settings = settingsStore.load();
-
   const newWin = new BrowserWindow({
     width: 1280,
     height: 800,
@@ -206,11 +208,9 @@ function createNewWindow() {
   contextMenu.register(newWin);
   fullscreen.register(newWin);
 
-  if (connectionChecker && connectionChecker.online) {
-    newWin.loadURL(settings.url);
-  } else {
-    newWin.loadFile(path.join(__dirname, '../renderer/connecting.html'));
-  }
+  // Same treatment as the main window: it follows the server from now on
+  serverWindows.track(newWin);
+  serverWindows.show(newWin);
 
   return newWin;
 }
@@ -233,26 +233,6 @@ function rebuildTray() {
   if (trayCallbacks) {
     tray.create(trayCallbacks);
   }
-}
-
-function showConnecting() {
-  if (!mainWindow || mainWindow.isDestroyed()) return;
-  mainWindow.loadFile(path.join(__dirname, '../renderer/connecting.html'));
-}
-
-function loadApp(url) {
-  if (!mainWindow || mainWindow.isDestroyed()) return;
-  const currentUrl = mainWindow.webContents.getURL();
-  // Don't reload if we're already on the target URL
-  if (currentUrl.startsWith(url)) return;
-  mainWindow.loadURL(url);
-}
-
-function showCertRejected(webContents) {
-  if (!webContents || webContents.isDestroyed()) return;
-  webContents.loadFile(path.join(__dirname, '../renderer/connecting.html'), {
-    query: { certRejected: '1' },
-  });
 }
 
 // Trust-On-First-Use handling for self-signed / untrusted certificates.
@@ -296,7 +276,7 @@ app.on('certificate-error', (event, webContents, url, _error, certificate, callb
       callback(true);
     } else {
       callback(false);
-      showCertRejected(webContents);
+      serverWindows.certRejected(webContents);
     }
     return;
   }
@@ -322,7 +302,7 @@ app.on('certificate-error', (event, webContents, url, _error, certificate, callb
     callback(true);
   } else {
     callback(false);
-    showCertRejected(webContents);
+    serverWindows.certRejected(webContents);
   }
 });
 
@@ -331,11 +311,7 @@ app.on('certificate-error', (event, webContents, url, _error, certificate, callb
 function showMainWindow() {
   if (!mainWindow || mainWindow.isDestroyed()) {
     createMainWindow();
-    if (connectionChecker && connectionChecker.online) {
-      loadApp(connectionChecker.url);
-    } else {
-      showConnecting();
-    }
+    serverWindows.show(mainWindow);
   }
   if (mainWindow.isMinimized()) mainWindow.restore();
   mainWindow.show();
@@ -362,23 +338,18 @@ app.whenReady().then(() => {
   // Create main window (hidden)
   createMainWindow();
 
-  // Setup connection checker
+  // Setup connection checker: every window that shows the server follows its status
   connectionChecker = new ConnectionChecker(settings.url, {
-    onStatusChange: (online) => {
-      if (online) {
-        loadApp(connectionChecker.url);
-      } else {
-        showConnecting();
-      }
-    },
+    onStatusChange: (online) => serverWindows.setOnline(online),
   });
+  serverWindows.init(connectionChecker);
 
   // Register IPC handlers
   fullscreen.registerIpc();
   ipcHandlers.register({
     connectionChecker,
     onSettingsSaved: (newSettings) => {
-      connectionChecker.setUrl(newSettings.url);
+      serverWindows.setServerUrl(newSettings.url);
       app.setLoginItemSettings({ openAtLogin: newSettings.autoStart });
       applyLanguage(newSettings.language);
 
@@ -400,14 +371,9 @@ app.whenReady().then(() => {
 
       // Re-check and reload explicitly — the connection may already read as "online"
       // (e.g. stuck on the cert-rejected screen), so we can't rely on the online/offline
-      // transition in onStatusChange to trigger the reload.
-      connectionChecker.check().then((online) => {
-        if (online) {
-          loadApp(connectionChecker.url);
-        } else {
-          showConnecting();
-        }
-      });
+      // transition in onStatusChange to trigger the reload. Windows already showing
+      // this server are left as they are.
+      connectionChecker.check().then(() => serverWindows.refresh());
     },
   });
 
@@ -434,12 +400,10 @@ app.whenReady().then(() => {
   tray.create(trayCallbacks);
 
   // Start connection check
-  connectionChecker.check().then((online) => {
-    if (online) {
-      loadApp(settings.url);
-    } else {
-      showConnecting();
-    }
+  connectionChecker.check().then(() => {
+    // Puts up the waiting page if the server is not there; if it is, the status
+    // change has already loaded the app
+    serverWindows.refresh();
 
     // Show main window, close splash
     const showMain = !settings.startMinimized;
