@@ -62,7 +62,7 @@ function createMainWindow() {
     height: (savedState && savedState.height) || 800,
     show: false,
     title: 'inSCADA Viewer',
-    icon: path.join(__dirname, '../../assets/icon.png'),
+    icon: path.join(__dirname, '../../assets/icon.ico'),
     webPreferences: {
       contextIsolation: true,
       nodeIntegration: false,
@@ -124,7 +124,7 @@ function createSettingsWindow() {
     modal: true,
     show: false,
     title: locale.t('title.settings'),
-    icon: path.join(__dirname, '../../assets/icon.png'),
+    icon: path.join(__dirname, '../../assets/icon.ico'),
     webPreferences: {
       contextIsolation: true,
       nodeIntegration: false,
@@ -152,15 +152,18 @@ function createAboutWindow() {
     return aboutWindow;
   }
 
+  // Sized by its content area so the logo and text keep their margins whatever the
+  // window frame measures on this Windows version and display scaling.
   aboutWindow = new BrowserWindow({
     width: 380,
-    height: 340,
+    height: 360,
+    useContentSize: true,
     resizable: false,
     parent: mainWindow,
     modal: true,
     show: false,
     title: locale.t('title.about'),
-    icon: path.join(__dirname, '../../assets/icon.png'),
+    icon: path.join(__dirname, '../../assets/icon.ico'),
     webPreferences: {
       contextIsolation: true,
       nodeIntegration: false,
@@ -169,6 +172,9 @@ function createAboutWindow() {
   });
 
   aboutWindow.setMenuBarVisibility(false);
+  // The menu bar's height was reserved when the window was created; with it hidden,
+  // bring the content area back to the intended size.
+  aboutWindow.setContentSize(380, 360);
   aboutWindow.loadFile(path.join(__dirname, '../renderer/about.html'));
 
   aboutWindow.once('ready-to-show', () => {
@@ -189,7 +195,7 @@ function createNewWindow() {
     width: 1280,
     height: 800,
     title: 'inSCADA Viewer',
-    icon: path.join(__dirname, '../../assets/icon.png'),
+    icon: path.join(__dirname, '../../assets/icon.ico'),
     webPreferences: {
       contextIsolation: true,
       nodeIntegration: false,
