@@ -1,6 +1,6 @@
-const fs = require('fs');
 const path = require('path');
 const { app } = require('electron');
+const { readJson, writeJson } = require('./json-file');
 
 const DEFAULTS = {
   url: 'https://inscada.cloud',
@@ -21,17 +21,17 @@ function getFilePath() {
 }
 
 function load() {
-  try {
-    const data = fs.readFileSync(getFilePath(), 'utf-8');
-    return { ...DEFAULTS, ...JSON.parse(data) };
-  } catch {
-    return { ...DEFAULTS };
-  }
+  const stored = readJson(getFilePath(), null);
+  const isObject = stored !== null && typeof stored === 'object' && !Array.isArray(stored);
+  return { ...DEFAULTS, ...(isObject ? stored : {}) };
 }
 
+// Applies the given values on top of what is already stored. Starting from the
+// defaults instead would reset every setting the caller did not send: a value the
+// Settings dialog has no field for, or everything else on a partial save.
 function save(settings) {
-  const merged = { ...DEFAULTS, ...settings };
-  fs.writeFileSync(getFilePath(), JSON.stringify(merged, null, 2), 'utf-8');
+  const merged = { ...load(), ...settings };
+  writeJson(getFilePath(), merged);
   return merged;
 }
 
