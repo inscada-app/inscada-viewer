@@ -44,6 +44,8 @@ const translations = {
     'settings.startMinimized': 'Küçültülmüş olarak başlat',
     'settings.cancel': 'İptal',
     'settings.save': 'Kaydet',
+    'settings.error.urlInvalid': 'Adres http:// veya https:// ile başlamalı (örnek: https://inscada.cloud)',
+    'settings.error.saveFailed': 'Ayarlar kaydedilemedi:',
 
     // Connecting page
     'connecting.title': 'Bağlanıyor...',
@@ -113,6 +115,8 @@ const translations = {
     'settings.startMinimized': 'Start minimized',
     'settings.cancel': 'Cancel',
     'settings.save': 'Save',
+    'settings.error.urlInvalid': 'The address must start with http:// or https:// (e.g. https://inscada.cloud)',
+    'settings.error.saveFailed': 'Settings could not be saved:',
 
     // Connecting page
     'connecting.title': 'Connecting...',

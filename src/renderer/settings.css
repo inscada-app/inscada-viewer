@@ -12,9 +12,14 @@ body {
   padding: 24px;
 }
 
+/* Fills the window (minus the body padding) so the version line can sit at the
+   bottom edge, leaving room above it for a validation message. */
 .settings-container {
+  position: relative;
   max-width: 420px;
+  min-height: calc(100vh - 48px);
   margin: 0 auto;
+  padding-bottom: 33px;
 }
 
 h2 {
@@ -51,6 +56,21 @@ input[type="url"] {
 input[type="url"]:focus,
 select:focus {
   border-color: #1a73e8;
+}
+
+input[type="url"].invalid {
+  border-color: #e5534b;
+}
+
+.field-error {
+  margin-top: 6px;
+  font-size: 12px;
+  line-height: 1.4;
+  color: #ff8a80;
+}
+
+.field-error[hidden] {
+  display: none;
 }
 
 select {
@@ -121,8 +141,12 @@ input[type="checkbox"] {
   background: #4a4a6e;
 }
 
+/* Pinned to the bottom so a message above the buttons does not move it */
 .version {
-  margin-top: 20px;
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
   text-align: center;
   font-size: 11px;
   color: #555;

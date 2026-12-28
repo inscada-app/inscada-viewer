@@ -116,9 +116,12 @@ function createSettingsWindow() {
     return settingsWindow;
   }
 
+  // Sized by its content area, with room for a validation message under the form:
+  // the frame's own height varies with Windows version and display scaling.
   settingsWindow = new BrowserWindow({
     width: 480,
-    height: 540,
+    height: 580,
+    useContentSize: true,
     resizable: false,
     parent: mainWindow,
     modal: true,
@@ -133,6 +136,9 @@ function createSettingsWindow() {
   });
 
   settingsWindow.setMenuBarVisibility(false);
+  // The menu bar's height was reserved when the window was created; with it hidden,
+  // bring the content area back to the size the form is laid out for.
+  settingsWindow.setContentSize(480, 580);
   settingsWindow.loadFile(path.join(__dirname, '../renderer/settings.html'));
 
   settingsWindow.once('ready-to-show', () => {

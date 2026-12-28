@@ -8,6 +8,9 @@ document.addEventListener('DOMContentLoaded', async () => {
   const btnSave = document.getElementById('btn-save');
   const btnCancel = document.getElementById('btn-cancel');
   const versionEl = document.getElementById('version');
+  const urlError = document.getElementById('url-error');
+  const saveError = document.getElementById('save-error');
+  let strings = {};
 
   // Load current settings
   const settings = await window.settingsApi.getSettings();
@@ -20,7 +23,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 
   // Apply locale strings to the UI
   async function applyLocaleStrings() {
-    const strings = await window.settingsApi.getLocaleStrings();
+    strings = await window.settingsApi.getLocaleStrings();
     document.getElementById('settings-title').textContent = strings['settings.title'];
     document.getElementById('label-url').textContent = strings['settings.serverUrl'];
     document.getElementById('label-appLanguage').textContent = strings['settings.appLanguage'];
@@ -38,16 +41,58 @@ document.addEventListener('DOMContentLoaded', async () => {
   const ver = await window.settingsApi.getVersion();
   versionEl.textContent = `v${ver}`;
 
+  function showError(el, text) {
+    el.textContent = text;
+    el.hidden = false;
+  }
+
+  function clearErrors() {
+    for (const el of [urlError, saveError]) {
+      el.textContent = '';
+      el.hidden = true;
+    }
+    urlInput.classList.remove('invalid');
+  }
+
+  // Same rule as the main process applies in 'save-settings', which stays the authority.
+  // Checking here as well is what lets the dialog say what is wrong with the address.
+  function isUsableUrl(value) {
+    try {
+      const { protocol } = new URL(value);
+      return protocol === 'http:' || protocol === 'https:';
+    } catch {
+      return false;
+    }
+  }
+
+  urlInput.addEventListener('input', clearErrors);
+
   btnSave.addEventListener('click', async () => {
+    clearErrors();
+    const url = urlInput.value.trim() || 'https://inscada.cloud';
+    if (!isUsableUrl(url)) {
+      urlInput.classList.add('invalid');
+      showError(urlError, strings['settings.error.urlInvalid']);
+      urlInput.focus();
+      return;
+    }
+
     const newSettings = {
-      url: urlInput.value.trim() || 'https://inscada.cloud',
+      url,
       appLanguage: appLanguage.value,
       language: language.value,
       autoStart: autoStart.checked,
       minimizeToTray: minimizeToTray.checked,
       startMinimized: startMinimized.checked,
     };
-    await window.settingsApi.saveSettings(newSettings);
+    try {
+      await window.settingsApi.saveSettings(newSettings);
+    } catch (e) {
+      // ipcRenderer.invoke wraps the main-process message; show only the message itself
+      const detail = String((e && e.message) || e).replace(/^Error invoking remote method '[^']*': (Error: )?/, '');
+      showError(saveError, `${strings['settings.error.saveFailed']} ${detail}`);
+      return;
+    }
     window.close();
   });
 

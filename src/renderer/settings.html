@@ -12,7 +12,8 @@
 
     <div class="form-group">
       <label for="url" id="label-url">Sunucu URL</label>
-      <input type="url" id="url" placeholder="https://inscada.cloud" spellcheck="false">
+      <input type="url" id="url" placeholder="https://inscada.cloud" spellcheck="false" aria-describedby="url-error">
+      <p class="field-error" id="url-error" role="alert" hidden></p>
     </div>
 
     <div class="form-group">
@@ -58,6 +59,8 @@
         <span id="label-startMinimized">Küçültülmüş olarak başlat</span>
       </label>
     </div>
+
+    <p class="field-error" id="save-error" role="alert" hidden></p>
 
     <div class="button-row">
       <button id="btn-cancel" class="btn btn-secondary">İptal</button>
