@@ -36,7 +36,7 @@ Download the latest installer from the [Releases](https://github.com/inscada-app
 
 ## Development
 
-**Prerequisites:** a current Node.js LTS release
+**Prerequisites:** Node.js 22.12 or newer (a current LTS release)
 
 ```bash
 # Install dependencies
