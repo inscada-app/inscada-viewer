@@ -10,7 +10,9 @@ function menuIcon(name) {
 
 let tray = null;
 
-function create(mainWindow, { onSettings, onToggleFullscreen, onQuit }) {
+// The tray outlives any single window, so it holds no window reference: opening goes
+// through onOpen, which shows the main window (creating it again if it was closed).
+function create({ onOpen, onSettings, onToggleFullscreen, onQuit }) {
   // Destroy previous tray if rebuilding
   if (tray) {
     tray.destroy();
@@ -34,10 +36,7 @@ function create(mainWindow, { onSettings, onToggleFullscreen, onQuit }) {
     {
       label: t('tray.open'),
       icon: menuIcon('open_in_browser'),
-      click: () => {
-        mainWindow.show();
-        mainWindow.focus();
-      },
+      click: () => onOpen(),
     },
     {
       label: t('tray.toggleFullscreen'),
@@ -58,10 +57,7 @@ function create(mainWindow, { onSettings, onToggleFullscreen, onQuit }) {
   ]);
 
   tray.setContextMenu(contextMenu);
-  tray.on('double-click', () => {
-    mainWindow.show();
-    mainWindow.focus();
-  });
+  tray.on('double-click', () => onOpen());
 
   return tray;
 }
