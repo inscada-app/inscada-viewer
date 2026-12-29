@@ -19,17 +19,37 @@ const RETRY_MAX_MS = 30000;
 // A failure this long after the page was loaded is a new incident, not a repeat.
 const STABLE_MS = 60000;
 
-// window -> { page, base, resumeUrl, failures, loadedAt, retryTimer }
+// A page asked for without a valid session is answered with the server's "401" page,
+// also when the session only needs renewing: returning to the page the user was on
+// after an outage longer than the session's access time (five minutes on a default
+// inSCADA server) is exactly that. The UI renews the session, or asks for the user,
+// on the server's first page. So the window goes there, and comes back to the page it
+// wanted as soon as the server lets it through. A page that keeps being refused is
+// given up on after this many tries in a row.
+const UNAUTHORIZED = 401;
+const MAX_DETOURS = 3;
+const DETOUR_WINDOW_MS = 60000;
+// Cookies change in bursts when the UI signs in: ask once, after the burst.
+const SESSION_SETTLE_MS = 400;
+
+// window -> { page, base, resumeUrl, failures, loadedAt, retryTimer, wanted, detours }
 //   page:      null (nothing shown yet) | 'app' | 'waiting'
 //   base:      the server address the app was last loaded for
 //   resumeUrl: where to return to once the app can be shown again
 //   failures:  failed loads in a row, which sets the next retry delay
 //   loadedAt:  when the app was last loaded
+//   wanted:    the page to go to once the session is valid again
+//   detours:   when the window was last sent to sign in
 const entries = new Map();
 let checker = null;
+// Asks, from inside the window's page, how the server answers a request for a page:
+// resolves to the HTTP status. Without one, a window stays where signing in left it.
+let probe = null;
+let sessionTimer = null;
 
-function init(connectionChecker) {
+function init(connectionChecker, options = {}) {
   checker = connectionChecker;
+  probe = options.probe || null;
 }
 
 function isOnServer(url) {
@@ -51,6 +71,58 @@ function rememberLocation(entry, url) {
 function clearRetry(entry) {
   clearTimeout(entry.retryTimer);
   entry.retryTimer = null;
+}
+
+function isFirstPage(url) {
+  try {
+    const page = new URL(url);
+    const first = new URL(checker.url);
+    const path = (u) => u.pathname.replace(/\/+$/, '');
+    return page.origin === first.origin && path(page) === path(first);
+  } catch {
+    return false;
+  }
+}
+
+// The server refused a page for want of a session: sign in on its first page, then
+// return (see sessionChanged).
+function signIn(win, entry, url) {
+  const now = Date.now();
+  entry.detours = entry.detours.filter((at) => now - at < DETOUR_WINDOW_MS);
+  if (entry.detours.length >= MAX_DETOURS) {
+    // Signing in does not open this page: stay on the first page
+    entry.wanted = null;
+    entry.detours = [];
+  } else {
+    entry.detours.push(now);
+    entry.wanted = url;
+  }
+  entry.loadedAt = Date.now();
+  win.loadURL(checker.url).catch(() => {});
+}
+
+// The session's cookies changed: someone may have signed in, or the UI renewed the
+// session. Windows waiting for that try their page again.
+function sessionChanged() {
+  if (!probe || sessionTimer) return;
+  sessionTimer = setTimeout(async () => {
+    sessionTimer = null;
+    for (const [win, entry] of entries) {
+      if (!entry.wanted || entry.page !== 'app' || !isOnServer(win.webContents.getURL())) continue;
+      const url = entry.wanted;
+      let status = 0;
+      try {
+        status = await probe(win, url);
+      } catch {
+        // The page was replaced meanwhile: the next change asks again
+      }
+      // Anything but "no session" is for the page itself to show
+      if (status === 0 || status === UNAUTHORIZED || entry.wanted !== url || entry.page !== 'app') continue;
+      entry.wanted = null;
+      entry.loadedAt = Date.now();
+      win.loadURL(url).catch(() => {});
+    }
+  }, SESSION_SETTLE_MS);
 }
 
 function showApp(win, entry) {
@@ -91,7 +163,7 @@ function loadFailed(win, entry, reason, failedUrl) {
 
 // Registers a window that shows the server. Call show() to put its first page up.
 function track(win) {
-  const entry = { page: null, base: null, resumeUrl: null, failures: 0, loadedAt: 0, retryTimer: null };
+  const entry = { page: null, base: null, resumeUrl: null, failures: 0, loadedAt: 0, retryTimer: null, wanted: null, detours: [] };
   entries.set(win, entry);
   const { webContents } = win;
 
@@ -102,7 +174,12 @@ function track(win) {
 
   // A gateway's error page loads "successfully"; it is still not the app.
   webContents.on('did-navigate', (_event, url, httpResponseCode) => {
-    if (entry.page !== 'app' || httpResponseCode < 100 || isAvailableStatus(httpResponseCode)) return;
+    if (entry.page !== 'app' || httpResponseCode < 100) return;
+    if (httpResponseCode === UNAUTHORIZED && isOnServer(url) && !isFirstPage(url)) {
+      signIn(win, entry, url);
+      return;
+    }
+    if (isAvailableStatus(httpResponseCode)) return;
     loadFailed(win, entry, `HTTP ${httpResponseCode}`, url);
   });
 
@@ -151,6 +228,8 @@ function setServerUrl(url) {
   checker.setUrl(url);
   for (const entry of entries.values()) {
     entry.resumeUrl = null;
+    entry.wanted = null;
+    entry.detours = [];
     entry.failures = 0;
     clearRetry(entry);
   }
@@ -181,4 +260,4 @@ function certRejected(webContents) {
   webContents.loadFile(WAITING_PAGE, { query: { certRejected: '1' } }).catch(() => {});
 }
 
-module.exports = { init, track, show, setOnline, setServerUrl, refresh, certRejected };
+module.exports = { init, track, show, sessionChanged, setOnline, setServerUrl, refresh, certRejected };

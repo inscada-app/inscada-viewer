@@ -342,7 +342,17 @@ app.whenReady().then(() => {
   connectionChecker = new ConnectionChecker(settings.url, {
     onStatusChange: (online) => serverWindows.setOnline(online),
   });
-  serverWindows.init(connectionChecker);
+  serverWindows.init(connectionChecker, {
+    // Asked from inside the page, so it goes with the page's own session and the
+    // certificate the user accepted for it
+    probe: (win, url) => win.webContents.executeJavaScript(
+      `fetch(${JSON.stringify(url)}, { method: 'HEAD', credentials: 'same-origin', cache: 'no-store', headers: { Accept: 'text/html' } }).then((r) => r.status, () => 0)`
+    ),
+  });
+  // Signing in, and the UI renewing its session, both show as cookies being set
+  session.defaultSession.cookies.on('changed', (_event, _cookie, _cause, removed) => {
+    if (!removed) serverWindows.sessionChanged();
+  });
 
   // Register IPC handlers
   fullscreen.registerIpc();

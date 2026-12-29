@@ -311,3 +311,109 @@ test('a certificate rejected in a window that is not tracked shows the page ther
   assert.deepEqual(popup.last(), { waiting: { certRejected: '1' } });
   windows.certRejected(null);
 });
+
+// ---- a page refused for want of a session ---------------------------------------
+
+const settle = () => new Promise((resolve) => setTimeout(resolve, 450));
+
+function setupWithProbe(answers) {
+  const windows = freshModule();
+  const checker = fakeChecker(true);
+  const asked = [];
+  windows.init(checker, {
+    probe: (_win, url) => { asked.push(url); return Promise.resolve(answers.shift()); },
+  });
+  const win = fakeWindow();
+  windows.track(win);
+  windows.show(win);
+  return { windows, checker, win, asked };
+}
+
+test('a page refused with 401 sends the window to the first page to sign in', () => {
+  const { win } = setupWithProbe([]);
+  win.webContents.emit('did-navigate', {}, `${SERVER}visualization?project=3`, 401);
+  assert.deepEqual(win.last(), { app: SERVER });
+});
+
+test('once the session lets the page through the window returns to it', async () => {
+  const { windows, win, asked } = setupWithProbe([401, 200]);
+  const wanted = `${SERVER}visualization?project=3`;
+  win.webContents.emit('did-navigate', {}, wanted, 401);
+  win.webContents.emit('did-navigate', {}, SERVER, 200);
+
+  windows.sessionChanged(); // a cookie was set, but the session is not valid yet
+  await settle();
+  assert.deepEqual(asked, [wanted]);
+  assert.deepEqual(win.last(), { app: SERVER }, 'still signing in');
+
+  windows.sessionChanged(); // signed in
+  windows.sessionChanged(); // several cookies at once ask only once
+  await settle();
+  assert.deepEqual(asked, [wanted, wanted]);
+  assert.deepEqual(win.last(), { app: wanted });
+
+  windows.sessionChanged(); // nothing is waiting any more
+  await settle();
+  assert.equal(asked.length, 2);
+});
+
+test('the page the user was on is returned to after an outage that outlasted the session', async () => {
+  const { windows, checker, win } = setupWithProbe([200]);
+  const page = `${SERVER}runtime/screen-7`;
+  win.webContents.url = page;
+  checker.online = false;
+  windows.setOnline(false);
+  checker.online = true;
+  windows.setOnline(true);
+  assert.deepEqual(win.last(), { app: page });
+  // the session's access time ran out meanwhile: the server refuses the page
+  win.webContents.emit('did-navigate', {}, page, 401);
+  assert.deepEqual(win.last(), { app: SERVER });
+  windows.sessionChanged(); // the UI renewed the session on the first page
+  await settle();
+  assert.deepEqual(win.last(), { app: page });
+});
+
+test('the first page itself answering 401 is not a reason to go to the first page', () => {
+  const { win } = setupWithProbe([]);
+  const loads = win.loads.length;
+  win.webContents.emit('did-navigate', {}, SERVER, 401);
+  assert.equal(win.loads.length, loads);
+});
+
+test('a page that stays refused after signing in is given up on', async () => {
+  const { windows, win } = setupWithProbe([200, 200, 200, 200]);
+  const wanted = `${SERVER}visualization?project=3`;
+  for (let i = 0; i < 3; i++) {
+    win.webContents.emit('did-navigate', {}, wanted, 401);
+    windows.sessionChanged();
+    await settle();
+    assert.deepEqual(win.last(), { app: wanted }, `try ${i + 1}`);
+  }
+  win.webContents.emit('did-navigate', {}, wanted, 401);
+  assert.deepEqual(win.last(), { app: SERVER });
+  windows.sessionChanged();
+  await settle();
+  assert.deepEqual(win.last(), { app: SERVER }, 'no fourth try');
+});
+
+test('a new server address forgets the page that was waiting for a session', async () => {
+  const { windows, win, asked } = setupWithProbe([200]);
+  win.webContents.emit('did-navigate', {}, `${SERVER}alarms`, 401);
+  windows.setServerUrl('https://other.example.com/');
+  windows.sessionChanged();
+  await settle();
+  assert.equal(asked.length, 0);
+});
+
+test('without a way to ask the server, a 401 still leads to the first page', () => {
+  const windows = freshModule();
+  windows.init(fakeChecker(true));
+  const win = fakeWindow();
+  windows.track(win);
+  windows.show(win);
+  win.webContents.emit('did-navigate', {}, `${SERVER}alarms`, 401);
+  assert.deepEqual(win.last(), { app: SERVER });
+  windows.sessionChanged(); // nothing to ask with: no error, no load
+  assert.deepEqual(win.last(), { app: SERVER });
+});
