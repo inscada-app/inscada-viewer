@@ -1,4 +1,4 @@
-const { app, BrowserWindow, shell, session, dialog } = require('electron');
+const { app, BrowserWindow, session, dialog } = require('electron');
 const path = require('path');
 const settingsStore = require('./settings-store');
 const windowState = require('./window-state');
@@ -9,6 +9,7 @@ const tray = require('./tray');
 const ipcHandlers = require('./ipc-handlers');
 const menu = require('./menu');
 const contextMenu = require('./context-menu');
+const windowOpen = require('./window-open');
 const fullscreen = require('./fullscreen');
 const locale = require('./locale');
 
@@ -84,11 +85,8 @@ function createMainWindow() {
 
   windowState.track(mainWindow);
 
-  // Open external links in default browser
-  mainWindow.webContents.setWindowOpenHandler(({ url }) => {
-    shell.openExternal(url);
-    return { action: 'deny' };
-  });
+  // The server's own pages open inside the Viewer, other sites in the default browser
+  windowOpen.register(mainWindow);
 
   contextMenu.register(mainWindow);
   fullscreen.register(mainWindow);
@@ -211,11 +209,8 @@ function createNewWindow() {
     },
   });
 
-  // Open external links in default browser
-  newWin.webContents.setWindowOpenHandler(({ url }) => {
-    shell.openExternal(url);
-    return { action: 'deny' };
-  });
+  // The server's own pages open inside the Viewer, other sites in the default browser
+  windowOpen.register(newWin);
 
   contextMenu.register(newWin);
   fullscreen.register(newWin);
