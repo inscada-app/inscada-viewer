@@ -230,8 +230,8 @@ function rebuildMenu() {
 }
 
 function rebuildTray() {
-  if (mainWindow && trayCallbacks) {
-    tray.create(mainWindow, trayCallbacks);
+  if (trayCallbacks) {
+    tray.create(trayCallbacks);
   }
 }
 
@@ -326,12 +326,25 @@ app.on('certificate-error', (event, webContents, url, _error, certificate, callb
   }
 });
 
-app.on('second-instance', () => {
-  if (mainWindow) {
-    if (mainWindow.isMinimized()) mainWindow.restore();
-    mainWindow.show();
-    mainWindow.focus();
+// Brings the main window to the front. With "minimize to tray" off it can have been
+// closed while other windows kept the app running; it is then created again.
+function showMainWindow() {
+  if (!mainWindow || mainWindow.isDestroyed()) {
+    createMainWindow();
+    if (connectionChecker && connectionChecker.online) {
+      loadApp(connectionChecker.url);
+    } else {
+      showConnecting();
+    }
   }
+  if (mainWindow.isMinimized()) mainWindow.restore();
+  mainWindow.show();
+  mainWindow.focus();
+  return mainWindow;
+}
+
+app.on('second-instance', () => {
+  if (app.isReady()) showMainWindow();
 });
 
 app.whenReady().then(() => {
@@ -408,12 +421,9 @@ app.whenReady().then(() => {
 
   // Setup tray
   trayCallbacks = {
+    onOpen: () => showMainWindow(),
     onSettings: () => createSettingsWindow(),
-    onToggleFullscreen: () => {
-      if (!mainWindow || mainWindow.isDestroyed()) return;
-      mainWindow.show();
-      fullscreen.toggle(mainWindow);
-    },
+    onToggleFullscreen: () => fullscreen.toggle(showMainWindow()),
     onQuit: () => {
       isQuitting = true;
       tray.destroy();
@@ -421,7 +431,7 @@ app.whenReady().then(() => {
       app.quit();
     },
   };
-  tray.create(mainWindow, trayCallbacks);
+  tray.create(trayCallbacks);
 
   // Start connection check
   connectionChecker.check().then((online) => {
@@ -451,14 +461,14 @@ app.on('before-quit', () => {
 });
 
 app.on('window-all-closed', () => {
-  // On macOS keep app in dock; on Windows/Linux quit if not minimized to tray
-  if (process.platform !== 'darwin' && isQuitting) {
+  // With "minimize to tray" on, closing the main window only hides it, so this fires
+  // only when nothing is left to come back to: quit rather than linger in the tray
+  // without a window. On macOS the app stays in the dock.
+  if (process.platform !== 'darwin') {
     app.quit();
   }
 });
 
 app.on('activate', () => {
-  if (mainWindow) {
-    mainWindow.show();
-  }
+  if (app.isReady()) showMainWindow();
 });
