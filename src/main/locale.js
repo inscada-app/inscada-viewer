@@ -48,6 +48,7 @@ const translations = {
     // Connecting page
     'connecting.title': 'Bağlanıyor...',
     'connecting.info': 'Sunucu erişilebilir olduğunda otomatik bağlanılacak.',
+    'connecting.loadFailed': 'Sayfa yüklenemedi ({reason}). Yeniden denenecek.',
     'connecting.certRejectedTitle': 'Sertifika Reddedildi',
     'connecting.certRejectedInfo': 'Sunucunun güvenlik sertifikasını reddettiniz. Yeniden denemek için Ayarlar\'dan bağlantıyı yenileyin.',
 
@@ -117,6 +118,7 @@ const translations = {
     // Connecting page
     'connecting.title': 'Connecting...',
     'connecting.info': 'Will automatically connect when the server is available.',
+    'connecting.loadFailed': 'The page could not be loaded ({reason}). It will be tried again.',
     'connecting.certRejectedTitle': 'Certificate Rejected',
     'connecting.certRejectedInfo': 'You rejected the server\'s security certificate. Reconnect from Settings to try again.',
 

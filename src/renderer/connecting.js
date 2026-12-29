@@ -1,5 +1,8 @@
 document.addEventListener('DOMContentLoaded', async () => {
-  const certRejected = new URLSearchParams(window.location.search).get('certRejected') === '1';
+  const params = new URLSearchParams(window.location.search);
+  const certRejected = params.get('certRejected') === '1';
+  // Set when the server is reachable but its page could not be shown
+  const reason = params.get('reason');
 
   if (window.inscada) {
     try {
@@ -17,6 +20,11 @@ document.addEventListener('DOMContentLoaded', async () => {
       document.getElementById('connecting-info').textContent = certRejected
         ? strings['connecting.certRejectedInfo']
         : strings['connecting.info'];
+      if (reason) {
+        const detail = document.getElementById('connecting-detail');
+        detail.textContent = strings['connecting.loadFailed'].replace('{reason}', reason);
+        detail.hidden = false;
+      }
     } catch {
       // Locale might not be available
     }
