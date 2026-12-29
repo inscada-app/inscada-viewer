@@ -22,10 +22,15 @@
       text-align: center;
       padding: 30px 40px;
     }
+    /* The logo is drawn for a light background: give it one */
     .logo {
       width: 80px;
       height: 80px;
       margin-bottom: 16px;
+      padding: 8px;
+      object-fit: contain;
+      background: #ffffff;
+      border-radius: 16px;
     }
     h1 {
       font-size: 22px;
@@ -69,7 +74,7 @@
 </head>
 <body>
   <div class="about-container">
-    <img class="logo" id="app-logo" src="../assets/icon.png" alt="inSCADA" draggable="false">
+    <img class="logo" id="app-logo" src="../../assets/inscada.png" alt="inSCADA" draggable="false">
     <h1>inSCADA Viewer</h1>
     <p class="version" id="version">v1.0.0</p>
     <p class="description" id="about-description">Web tabanlı SCADA/HMI panellerinizi
