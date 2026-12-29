@@ -1,6 +1,6 @@
-const fs = require('fs');
 const path = require('path');
 const { app, screen } = require('electron');
+const { readJson, writeJson } = require('./json-file');
 
 const STATE_FILE = 'window-state.json';
 let debounceTimer = null;
@@ -11,8 +11,8 @@ function getFilePath() {
 
 function load() {
   try {
-    const data = fs.readFileSync(getFilePath(), 'utf-8');
-    const state = JSON.parse(data);
+    const state = readJson(getFilePath(), null);
+    if (!state) return null;
     // Validate that saved position is within a visible display
     const displays = screen.getAllDisplays();
     const visible = displays.some((d) => {
@@ -32,7 +32,7 @@ function load() {
 }
 
 function save(state) {
-  fs.writeFileSync(getFilePath(), JSON.stringify(state, null, 2), 'utf-8');
+  writeJson(getFilePath(), state);
 }
 
 function track(win) {
